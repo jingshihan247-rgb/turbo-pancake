@@ -1,0 +1,1189 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+<title>春节烟花｜互动导演 + 物理玩具版 🎆（最终版·方案A）</title>
+<style>
+  :root{
+    --txt:#eaf1ff; --muted:#b8c6e6;
+    --panel: rgba(10,16,34,.62);
+    --line: rgba(44,64,110,.55);
+    --shadow: 0 12px 30px rgba(0,0,0,.45);
+  }
+  html,body{
+    margin:0; height:100%; overflow:hidden;
+    background:#000;
+    color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  canvas{
+    position:fixed; inset:0; width:100%; height:100%; display:block;
+    touch-action:none;
+  }
+  #hud{position:fixed; left:12px; top:12px; z-index:10; display:flex; flex-direction:column; gap:10px;}
+  .pill{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px;
+    box-shadow:var(--shadow);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    padding:10px 12px;
+    max-width:min(620px,94vw);
+  }
+  .pill small{display:block; color:var(--muted); margin-top:4px; line-height:1.45;}
+  .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:8px;}
+  button{
+    cursor:pointer; border:none; border-radius:12px; padding:9px 12px; font-weight:900;
+    background: rgba(255,255,255,.08); color:var(--txt);
+    border:1px solid rgba(255,255,255,.14);
+  }
+  button.primary{
+    background: linear-gradient(90deg, rgba(247,209,107,.95), rgba(255,45,85,.95));
+    color:#23060c; border:none;
+  }
+  .ctrls{display:grid; grid-template-columns: 1fr 1fr; gap:10px; margin-top:10px;}
+  .ctrl{
+    border:1px solid rgba(255,255,255,.12);
+    border-radius:12px;
+    padding:8px 10px;
+    background: rgba(255,255,255,.05);
+  }
+  .ctrl label{display:flex; justify-content:space-between; font-size:12px; color:var(--muted); margin-bottom:6px;}
+  input[type="range"]{width:100%;}
+  /* ✅ 仅展示，不可手动控制 */
+  input[type="range"]{
+    pointer-events:none;
+    opacity:.55;
+  }
+
+  #toast{
+    position:fixed; left:50%; top:14px; transform:translateX(-50%);
+    z-index:20; pointer-events:none;
+    padding:10px 14px; border-radius:999px;
+    background: rgba(10,16,34,.72);
+    border:1px solid var(--line);
+    box-shadow: var(--shadow);
+    opacity:0; transition: opacity .25s ease, transform .25s ease;
+    color:var(--txt); font-weight:900;
+    max-width:min(92vw, 920px);
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  #toast.show{opacity:1; transform:translateX(-50%) translateY(6px);}
+  #hint{position:fixed; left:12px; bottom:12px; z-index:10;}
+
+  #hud{
+    transition: transform .22s ease, opacity .22s ease;
+    transform: translateX(0);
+    opacity: 1;
+  }
+  body.hud-collapsed #hud{
+    transform: translateX(calc(-100% - 16px));
+    opacity: .02;
+    pointer-events: none;
+  }
+  #hudToggle{
+    position: fixed;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 30;
+    width: 44px;
+    height: 84px;
+    border-radius: 18px;
+    border: 1px solid rgba(255,255,255,.18);
+    background: rgba(10,16,34,.45);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 12px 30px rgba(0,0,0,.35);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  #hudToggle span{
+    display:block;
+    font-size: 24px;
+    line-height: 1;
+    opacity: .9;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<button id="hudToggle" aria-label="显示/隐藏面板"><span>‹</span></button>
+
+<div id="hud">
+  <div class="pill">
+    <div style="font-weight:900;">春节烟花｜互动导演 + 物理玩具版 🎆</div>
+    <small>
+      轻点：在画面内爆炸。按住：连发。<br/>
+      拖动地平线上的“发射架”：改发射位置。🎇<br/>
+      彩蛋：当粒子数跨越阈值触发一次 → 烟花渐隐 → 字从星尘里浮现 ✨ 结束后反向爆炸收尾
+    </small>
+    <div class="row">
+      <button id="autoBtn" class="primary">自动表演：开</button>
+      <button id="densityBtn">密度：中</button>
+      <button id="shotBtn">截图 PNG</button>
+    </div>
+
+    <div class="ctrls">
+      <div class="ctrl">
+        <label><span>大小 Size</span><span id="vSize">1.18x</span></label>
+        <input id="rSize" type="range" min="0.70" max="1.80" step="0.01" value="1.18" />
+      </div>
+      <div class="ctrl">
+        <label><span>火药劲 Power</span><span id="vPower">1.00x</span></label>
+        <input id="rPower" type="range" min="0.70" max="1.55" step="0.01" value="1.00" />
+      </div>
+      <div class="ctrl">
+        <label><span>重力 Gravity</span><span id="vG">1.00x</span></label>
+        <input id="rG" type="range" min="0.70" max="1.60" step="0.01" value="1.00" />
+      </div>
+      <div class="ctrl">
+        <label><span>阻尼 Drag</span><span id="vDrag">0.98x</span></label>
+        <input id="rDrag" type="range" min="0.85" max="1.15" step="0.01" value="0.98" />
+      </div>
+      <div class="ctrl">
+        <label><span>散射 Spread</span><span id="vSpread">1.00x</span></label>
+        <input id="rSpread" type="range" min="0.70" max="1.50" step="0.01" value="1.00" />
+      </div>
+      <div class="ctrl">
+        <label><span>旋转 Twist</span><span id="vTwist">0.00</span></label>
+        <input id="rTwist" type="range" min="-1.00" max="1.00" step="0.01" value="0.00" />
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast">新年快乐 🎆</div>
+<div id="hint" class="pill"><small id="status">准备就绪：轻点屏幕 🎇</small></div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d', { alpha: true });
+
+  const toast = document.getElementById('toast');
+  const statusEl = document.getElementById('status');
+  const autoBtn = document.getElementById('autoBtn');
+  const densityBtn = document.getElementById('densityBtn');
+  const shotBtn = document.getElementById('shotBtn');
+
+  // ---------- 兜底：任何错误都吐到 toast（避免“黑屏无提示”） ----------
+  window.onerror = (msg, src, line, col) => {
+    const t = `⚠️ ${msg} @${line}:${col}`;
+    toast.textContent = t;
+    toast.classList.add('show');
+  };
+
+  // ---------- HUD toggle ----------
+  const hudToggle = document.getElementById('hudToggle');
+  let hudCollapsed = localStorage.getItem('hudCollapsed') === '1';
+  if(hudCollapsed) document.body.classList.add('hud-collapsed');
+  hudToggle.querySelector('span').textContent = hudCollapsed ? '›' : '‹';
+
+  function setHudCollapsed(v){
+    hudCollapsed = !!v;
+    document.body.classList.toggle('hud-collapsed', hudCollapsed);
+    hudToggle.querySelector('span').textContent = hudCollapsed ? '›' : '‹';
+    localStorage.setItem('hudCollapsed', hudCollapsed ? '1' : '0');
+  }
+  function toggleHud(){ setHudCollapsed(!hudCollapsed); }
+  hudToggle.addEventListener('click', toggleHud, {passive:true});
+  addEventListener('keydown', (e)=>{
+    if((e.key||'').toLowerCase()==='h') toggleHud();
+  });
+
+  // ---------- UI refs ----------
+  const rSize=document.getElementById('rSize'), vSize=document.getElementById('vSize');
+  const rPower=document.getElementById('rPower'), vPower=document.getElementById('vPower');
+  const rG=document.getElementById('rG'), vG=document.getElementById('vG');
+  const rDrag=document.getElementById('rDrag'), vDrag=document.getElementById('vDrag');
+  const rSpread=document.getElementById('rSpread'), vSpread=document.getElementById('vSpread');
+  const rTwist=document.getElementById('rTwist'), vTwist=document.getElementById('vTwist');
+
+  const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+  const rand=(a,b)=>a+Math.random()*(b-a);
+  const pick=(arr)=>arr[(Math.random()*arr.length)|0];
+
+  function popToast(text){
+    toast.textContent = text;
+    toast.classList.add('show');
+    clearTimeout(popToast._t);
+    popToast._t = setTimeout(()=>toast.classList.remove('show'), 1200);
+  }
+
+  function roundRectPath(ctx, x, y, w, h, r){
+    const rr = Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+rr, y);
+    ctx.arcTo(x+w, y, x+w, y+h, rr);
+    ctx.arcTo(x+w, y+h, x, y+h, rr);
+    ctx.arcTo(x, y+h, x, y, rr);
+    ctx.arcTo(x, y, x+w, y, rr);
+    ctx.closePath();
+  }
+
+  // ---------- resize ----------
+  let stars = [];
+  function seedStars(){
+    const n = 180;
+    return Array.from({length:n}, () => ({
+      x: Math.random()*innerWidth,
+      y: Math.random()*innerHeight*0.70,
+      r: Math.random()*1.3 + 0.2,
+      a: Math.random()*0.55 + 0.18
+    }));
+  }
+
+  function resize(){
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width  = Math.max(1, Math.floor(innerWidth * dpr));
+    canvas.height = Math.max(1, Math.floor(innerHeight * dpr));
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    stars = seedStars();
+  }
+  addEventListener('resize', resize);
+
+  function proj(x,y){
+    const cx = innerWidth*0.5;
+    const k  = 1 - (y/innerHeight)*0.18;
+    return { x: cx + (x-cx)*k, y };
+  }
+  const horizon = () => innerHeight*0.78;
+  const safeM   = () => Math.max(70, innerWidth*0.06);
+  const skyBand = () => ({ top: innerHeight*0.12, bottom: innerHeight*0.66 });
+
+  function drawBackground(fadeAlpha){
+    ctx.fillStyle = `rgba(0,0,0,${fadeAlpha})`;
+    ctx.fillRect(0,0,innerWidth,innerHeight);
+
+    const g = ctx.createRadialGradient(innerWidth*0.45, innerHeight*0.20, 80, innerWidth*0.45, innerHeight*0.20, innerWidth*1.2);
+    g.addColorStop(0, 'rgba(12,26,60,0.22)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0,0,innerWidth,innerHeight);
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(185,215,255,.95)';
+    for(const s of stars){
+      ctx.globalAlpha = s.a;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI*2); ctx.fill();
+    }
+    ctx.restore();
+
+    const y0 = horizon();
+    ctx.save();
+    ctx.globalAlpha = 0.40;
+    ctx.fillStyle = 'rgba(10,10,20,1)';
+    for(let i=0;i<58;i++){
+      const w = rand(16,54);
+      const bh = rand(18,95);
+      const x = (i/58)*innerWidth + rand(-16,16);
+      ctx.fillRect(x, y0 - bh, w, bh);
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = 'rgba(6,8,16,1)';
+    ctx.fillRect(0, y0, innerWidth, innerHeight - y0);
+    ctx.restore();
+  }
+
+  // ---------- palette ----------
+  const palette = [
+    {h: 35,s:95,l:58},
+    {h: 16,s:92,l:56},
+    {h:350,s:92,l:56},
+    {h:330,s:88,l:60},
+    {h:265,s:82,l:62},
+    {h:195,s:82,l:58},
+  ];
+  const blessings = ["新年快乐","万事如意","恭喜发财","平安喜乐","好运连连","心想事成","阖家幸福"];
+  const hsl = (c,a=1)=>`hsla(${c.h} ${c.s}% ${c.l}% / ${a})`;
+
+  function pickColor(){
+    const c = pick(palette);
+    return {h:c.h + rand(-8,8), s:c.s, l:c.l};
+  }
+
+  const PRESET = {
+    low: { maxRockets: 2, maxParticles: 5200, autoEvery: 1.20, baseSize: 1.05 },
+    mid: { maxRockets: 3, maxParticles: 8200, autoEvery: 0.95, baseSize: 1.22 },
+    high:{ maxRockets: 4, maxParticles: 11000,autoEvery: 0.78, baseSize: 1.35 },
+  };
+  let densityKey = 'mid';
+  let cfg = PRESET[densityKey];
+
+  // ✅ 六参数：随机出现，但不可人为调控
+  const user = {
+    sizeMul: 1.18,
+    power: 1.00,
+    gravity: 1.00,
+    dragMul: 0.98,
+    spread: 1.00,
+    twist: 0.00,
+    launcherX: 0.5
+  };
+
+  function syncUI(){
+    vSize.textContent   = `${user.sizeMul.toFixed(2)}x`;
+    vPower.textContent  = `${user.power.toFixed(2)}x`;
+    vG.textContent      = `${user.gravity.toFixed(2)}x`;
+    vDrag.textContent   = `${user.dragMul.toFixed(2)}x`;
+    vSpread.textContent = `${user.spread.toFixed(2)}x`;
+    vTwist.textContent  = `${user.twist.toFixed(2)}`;
+    rSize.value = user.sizeMul;
+    rPower.value = user.power;
+    rG.value = user.gravity;
+    rDrag.value = user.dragMul;
+    rSpread.value = user.spread;
+    rTwist.value = user.twist;
+  }
+
+  function randomizeParams(){
+    // 轻微随机：既“每次不一样”，又不影响整体风格与稳定
+    user.sizeMul = rand(1.08, 1.32);
+    user.power   = rand(0.92, 1.10);
+    user.gravity = rand(0.92, 1.12);
+    user.dragMul = rand(0.95, 1.02);
+    user.spread  = rand(0.92, 1.10);
+    user.twist   = rand(-0.12, 0.12);
+    syncUI();
+  }
+
+  function setDensity(key){
+    densityKey = key;
+    cfg = PRESET[key];
+    densityBtn.textContent = `密度：${key==='low'?'低':key==='mid'?'中':'高'}`;
+    popToast(key==='low'?'清爽取景 🧊': key==='high'?'热闹但不糊 🔥':'中等热闹 ✨');
+  }
+  densityBtn.addEventListener('click', ()=>{
+    setDensity(densityKey==='mid'?'high':densityKey==='high'?'low':'mid');
+  });
+
+  let auto = true;
+  autoBtn.addEventListener('click', ()=>{
+    auto = !auto;
+    autoBtn.textContent = `自动表演：${auto ? "开" : "关"}`;
+    autoBtn.classList.toggle('primary', auto);
+    popToast(auto ? "开演 🎆" : "暂停表演");
+  });
+
+  shotBtn.addEventListener('click', ()=>{
+    const prev = hudCollapsed;
+    document.body.classList.add('hud-collapsed');
+    hudToggle.style.opacity = '0';
+    hudToggle.style.pointerEvents = 'none';
+
+    requestAnimationFrame(()=>{
+      const a = document.createElement('a');
+      a.download = `spring_fireworks_${Date.now()}.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+
+      hudToggle.style.opacity = '';
+      hudToggle.style.pointerEvents = '';
+      setHudCollapsed(prev);
+
+      popToast("已截图 📸");
+    });
+  });
+
+  // ---------- engine ----------
+  const rockets = [];
+  const particles = [];
+  let particleCount = 0;
+
+  const TRAIL_LEN = 14;
+  function newTrail(x,y){
+    const arr = new Array(TRAIL_LEN);
+    for(let i=0;i<TRAIL_LEN;i++) arr[i] = {x,y};
+    return arr;
+  }
+  function addParticle(p){
+    if(particleCount >= cfg.maxParticles) return false;
+    particles.push(p);
+    particleCount++;
+    return true;
+  }
+
+  function safeExplosionPointFromScreen(sx, sy){
+    const m = safeM();
+    const band = skyBand();
+    const x = clamp(sx, m, innerWidth - m);
+    const y = clamp(sy, band.top, band.bottom);
+    return {x,y};
+  }
+  function randomSafePoint(){
+    const m = safeM();
+    const band = skyBand();
+    return { x: rand(m, innerWidth - m), y: rand(band.top, band.bottom) };
+  }
+  function canLaunch(){
+    return rockets.length < cfg.maxRockets && particleCount < cfg.maxParticles*0.92;
+  }
+
+  // ---------------- 彩蛋（清晰文字 + 只触发一次 + 收尾反向爆炸） ----------------
+  const EGG_THRESHOLD = 1500;     // 触发阈值
+  const EGG_HYST = 0.60;          // 低于阈值*0.6 才允许下次触发
+  const EGG_DURATION = 6500;      // 文字停留时间（更干净）
+  const EGG_FINALE = 1200;        // 反向爆炸收尾时长
+  const EGG_COOLDOWN = 2500;      // 避免“刚结束又马上触发”
+  const EGG_TOP_BIAS = 0.44;      // 文字高度位置
+
+  const EGG_TEXTS = [
+    "新年快乐，和你一起。",
+    "新的一年，还是你。",
+    "元旦快乐，愿烟花落在你眼睛里。",
+    "新的一年，我们在一起。",
+    "人海很大，烟花很亮，而你刚好。",
+    "元旦快乐，我的女孩。",
+    "新的一年，继续喜欢你。",
+    "烟花会散，我会一直在。",
+    "和你一起，看下一次烟花。",
+    "烟火人间，你是偏爱。",
+    "万家灯火，只想和你。",
+    "新年伊始，心事是你。",
+    "星空之下，烟花之中，是你。",
+    "今晚的烟花，只写你的名字。",
+    "这一幕，我想和你记住。"
+  ];
+
+  const textC = document.createElement('canvas');
+  const textX = textC.getContext('2d', { willReadFrequently: true });
+
+  const easter = {
+    phase: 'off',     // off | egg | finale
+    until: 0,
+    text: '',
+    locked: false,
+    lastEnd: 0
+  };
+
+  // 彩蛋期间冻结烟花（不自动、不连发、不允许新火箭/爆炸）
+  function isFrozen(){
+    return easter.phase === 'egg' || easter.phase === 'finale';
+  }
+
+  // 更稳的排版：自动缩放直到不截字
+  function layoutTextTargets(text){
+    const W = Math.max(760, Math.floor(innerWidth * 0.92));
+    const H = Math.max(320, Math.floor(innerHeight * 0.36));
+    textC.width = W;
+    textC.height = H;
+
+    // 断行：优先标点处断
+    const maxPerLine = (innerWidth < 520) ? 9 : 12;
+    let lines = [text];
+    if(text.length > maxPerLine){
+      const mid = Math.floor(text.length/2);
+      let cut = mid;
+      const punc = "，。！？、";
+      for(let i=0;i<12;i++){
+        const a = mid+i, b = mid-i;
+        if(punc.includes(text[a])) { cut = a+1; break; }
+        if(punc.includes(text[b])) { cut = b+1; break; }
+      }
+      lines = [text.slice(0,cut).trim(), text.slice(cut).trim()];
+    }
+
+    // 找一个不会溢出的 font-size
+    let fs = Math.floor(clamp(110 - text.length*2.0, 52, 96));
+    fs = Math.floor(fs * clamp(innerWidth/900, 0.92, 1.30));
+
+    function fits(fontSize){
+      textX.clearRect(0,0,W,H);
+      textX.fillStyle = "rgba(0,0,0,1)";
+      textX.fillRect(0,0,W,H);
+
+      textX.fillStyle = "rgba(255,255,255,1)";
+      textX.textAlign = "center";
+      textX.textBaseline = "middle";
+      textX.font = `900 ${fontSize}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif`;
+
+      const cx = W/2, cy = H/2;
+      const lineGap = fontSize*1.15;
+
+      const padX = W*0.06;
+      const padY = H*0.12;
+      const maxW = W - padX*2;
+      const maxH = H - padY*2;
+
+      let widthOk = true;
+      for(const ln of lines){
+        const m = textX.measureText(ln);
+        if(m.width > maxW) { widthOk = false; break; }
+      }
+      const heightNeed = (lines.length===1) ? lineGap : lineGap*2.15;
+      const heightOk = heightNeed <= maxH;
+
+      // 真正绘制（用于采样）
+      if(widthOk && heightOk){
+        textX.clearRect(0,0,W,H);
+        textX.fillStyle = "rgba(255,255,255,1)";
+        if(lines.length===1){
+          textX.fillText(lines[0], cx, cy);
+        }else{
+          textX.fillText(lines[0], cx, cy - lineGap*0.58);
+          textX.fillText(lines[1], cx, cy + lineGap*0.58);
+        }
+      }
+      return widthOk && heightOk;
+    }
+
+    while(fs > 42 && !fits(fs)) fs -= 2;
+    fits(fs);
+
+    const img = textX.getImageData(0,0,W,H).data;
+
+    // 采样密度：固定为更清晰的点阵
+    let step = (innerWidth < 520) ? 6 : 5;
+
+    const pts = [];
+    for(let y=0;y<H;y+=step){
+      for(let x=0;x<W;x+=step){
+        const a = img[(y*W + x)*4 + 3];
+        if(a > 8) pts.push({x, y});
+      }
+    }
+
+    // 位置与缩放：留边更安全，不截字
+    const centerX = innerWidth*0.50;
+    const centerY = innerHeight*EGG_TOP_BIAS;
+    const scale = Math.min(innerWidth*0.90/W, innerHeight*0.36/H);
+
+    return pts.map(p => ({
+      x: centerX + (p.x - W/2)*scale,
+      y: centerY + (p.y - H/2)*scale
+    }));
+  }
+
+  function spawnTextParticles(text){
+    const pts = layoutTextTargets(text);
+
+    rockets.length = 0;
+    particles.length = 0;
+    particleCount = 0;
+
+    // 文字粒子：静态点阵（清晰关键）
+    for(const p of pts){
+      addParticle({
+        x: p.x, y: p.y,
+        vx: 0, vy: 0,
+        g: 0, drag: 1,
+        life: 999,
+        age: 0,
+        r: (innerWidth < 520) ? 1.35 : 1.55,
+        kind: 'text',
+        microSeed: Math.random()*9999
+      });
+    }
+  }
+
+  function reverseExplosion(){
+    // 把 text 粒子变成 burst 粒子向外“反向爆炸”
+    const cx = innerWidth*0.5;
+    const cy = innerHeight*EGG_TOP_BIAS;
+    for(const p of particles){
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const d = Math.hypot(dx,dy) + 0.001;
+      const sp = rand(220, 420);
+
+      p.kind = 'burst';
+      p.vx = dx/d * sp;
+      p.vy = dy/d * sp + rand(-40, 60);
+      p.g  = 320;
+      p.drag = 0.985;
+      p.life = rand(0.75, 1.35);
+      p.age = 0;
+      p.r = rand(1.1, 1.9);
+      p.c = pickColor();
+      p.tw = 0.12;
+      p.trail = newTrail(p.x, p.y);
+      p.trailDelay = 0.06;
+    }
+  }
+
+  function triggerEaster(now){
+    easter.phase = 'egg';
+    easter.until = now + EGG_DURATION;
+    easter.text = EGG_TEXTS[(Math.random()*EGG_TEXTS.length)|0];
+
+    randomizeParams();      // ✅ 六参数随机一次（展示用）
+    spawnTextParticles(easter.text);
+
+    popToast(easter.text + " ✨");
+  }
+
+  function stopEaster(now){
+    // 进入收尾阶段：反向爆炸
+    easter.phase = 'finale';
+    easter.until = now + EGG_FINALE;
+    reverseExplosion();
+    popToast("收尾一下 🎇");
+  }
+
+  function endFinale(now){
+    easter.phase = 'off';
+    easter.lastEnd = now;
+  }
+
+  // ---------------- 彩蛋模块结束 ----------------
+
+  // ---------- fireworks ----------
+  function launchTo(target){
+    if(isFrozen()) return false;
+    if(!canLaunch()) return false;
+
+    const startX = innerWidth * user.launcherX + rand(-innerWidth*0.03, innerWidth*0.03);
+    const startY = horizon() + rand(35, 90);
+
+    rockets.push({
+      x: startX, y: startY,
+      sx: startX, sy: startY,
+      tx: target.x, ty: target.y,
+      t: 0,
+      dur: rand(0.70, 0.98),
+      color: pickColor(),
+      type: pick(['chrys','peony','willow','ring','crackle','spiral']),
+      trail: newTrail(startX, startY),
+    });
+    return true;
+  }
+
+  function explode(x,y,color,type){
+    if(isFrozen()) return;
+
+    const size = user.sizeMul;
+    const power = user.power;
+    const spread = user.spread;
+    const twist = user.twist;
+    const gMul = user.gravity;
+    const dragMul = user.dragMul;
+
+    if(type==='willow' || type==='peony' || type==='chrys'){
+      addParticle({
+        x,y, vx:0, vy:0,
+        g:0, drag:0.92,
+        life: rand(0.26, 0.36),
+        age: 0,
+        r: rand(16, 28) * size,
+        c: color,
+        tw: 0,
+        kind: 'glow',
+        trail: newTrail(x,y),
+        trailDelay: 999,
+        microSeed: Math.random()*9999,
+        tail: false,
+      });
+    }
+
+    const rot = (vx, vy, k)=>{
+      const a = k * 0.35;
+      const cs = Math.cos(a), sn = Math.sin(a);
+      return {vx: vx*cs - vy*sn, vy: vx*sn + vy*cs};
+    };
+
+    const coreN = Math.floor((type==='ring'?180:type==='willow'?140:160) * size);
+    const baseSpeed = (type==='willow'? 260 : type==='ring'? 240 : 260) * size * power * spread;
+
+    for(let i=0;i<coreN;i++){
+      const a = (i/coreN)*Math.PI*2 + rand(-0.02,0.02);
+      let sp = baseSpeed * (0.55 + Math.random()*0.55);
+
+      let vx = Math.cos(a)*sp;
+      let vy = Math.sin(a)*sp;
+      if(type==='ring') vy *= 0.35;
+
+      vx *= rand(0.88, 1.06);
+      vy *= rand(0.90, 1.08);
+
+      const r0 = rot(vx, vy, twist);
+      vx = r0.vx; vy = r0.vy;
+
+      addParticle({
+        x, y,
+        vx, vy,
+        g: 160 * gMul,
+        drag: clamp(0.985 * (2 - dragMul), 0.975, 0.992),
+        life: rand(0.28, 0.42),
+        age: 0,
+        r: rand(1.4, 2.2) * size,
+        c: (Math.random()<0.18) ? {h:35,s:95,l:58} : color,
+        tw: 0.12,
+        kind: 'burst',
+        trail: newTrail(x,y),
+        trailDelay: 0.12,
+        microSeed: Math.random()*9999,
+        tail: false,
+      });
+    }
+
+    const fillN = Math.floor((type==='willow'? 150 : 120) * size);
+    const fillSpeed = (type==='willow'? 150 : 170) * size * power;
+    for(let i=0;i<fillN;i++){
+      const a = Math.random()*Math.PI*2;
+      const sp = fillSpeed * (0.15 + Math.random()*0.85) * spread;
+      let vx = Math.cos(a)*sp * 0.65;
+      let vy = Math.sin(a)*sp * 0.55 + rand(80,150);
+
+      const r0 = rot(vx, vy, twist*0.7);
+      vx = r0.vx; vy = r0.vy;
+
+      addParticle({
+        x, y,
+        vx, vy,
+        g: (type==='willow' ? 260 : 290) * gMul,
+        drag: clamp(0.987 * (2 - dragMul), 0.975, 0.992),
+        life: rand(0.95, 1.45),
+        age: 0,
+        r: rand(1.2, 1.9) * size,
+        c: (Math.random()<0.22) ? {h:35,s:95,l:58} : color,
+        tw: 0.18,
+        kind: 'fill',
+        trail: newTrail(x,y),
+        trailDelay: 0.10,
+        microSeed: Math.random()*9999,
+        tail: true,
+      });
+    }
+
+    const tailN = Math.floor((type==='willow'? 260 : 210) * size);
+    const tailSpeed = (type==='willow'? 320 : 280) * size * power * spread;
+
+    for(let i=0;i<tailN;i++){
+      const a = Math.random()*Math.PI*2;
+      let sp = tailSpeed * (0.50 + Math.random()*0.62);
+
+      let vx = Math.cos(a)*sp * (type==='willow'? 0.82 : 0.92);
+      let vy = Math.sin(a)*sp;
+
+      if(type==='willow'){
+        vy = vy*0.55 + rand(60, 180);
+      }else{
+        vy = vy*0.80 + rand(30, 120);
+      }
+
+      const r0 = rot(vx, vy, twist);
+      vx = r0.vx; vy = r0.vy;
+
+      const col = (Math.random()<0.22) ? {h:35,s:95,l:58} : color;
+
+      addParticle({
+        x, y,
+        vx, vy,
+        g: (type==='willow' ? 260 : 300) * gMul,
+        drag: clamp((type==='willow'?0.987:0.986) * (2 - dragMul), 0.975, 0.992),
+        life: type==='willow' ? rand(1.45, 2.35) : rand(1.15, 1.85),
+        age: 0,
+        r: rand(1.2, 2.0) * size,
+        c: col,
+        tw: 0.20,
+        kind: 'tail',
+        trail: newTrail(x,y),
+        trailDelay: 0.09,
+        microSeed: Math.random()*9999,
+        tail: true,
+      });
+    }
+
+    if(type==='crackle'){
+      const burst2 = Math.floor(26*size);
+      setTimeout(()=>{
+        if(isFrozen()) return;
+        for(let k=0;k<burst2;k++){
+          if(particleCount >= cfg.maxParticles) break;
+          const a = Math.random()*Math.PI*2;
+          const sp = rand(80, 180)*size*power;
+          addParticle({
+            x: x + rand(-10,10),
+            y: y + rand(-10,10),
+            vx: Math.cos(a)*sp,
+            vy: Math.sin(a)*sp + rand(40, 120),
+            g: 320 * gMul,
+            drag: clamp(0.984 * (2 - dragMul), 0.975, 0.992),
+            life: rand(0.35, 0.60),
+            age: 0,
+            r: rand(1.0, 1.7)*size,
+            c: {h:35,s:95,l:58},
+            tw: 0.55,
+            kind: 'crackle',
+            trail: newTrail(x,y),
+            trailDelay: 0.10,
+            microSeed: Math.random()*9999,
+            tail: false,
+          });
+        }
+      }, 220 + Math.random()*160);
+    }
+
+    if(Math.random() < 0.35) popToast(pick(blessings) + " 🧧");
+  }
+
+  function drawParticle(p, alpha){
+    // 文字粒子：source-over + 点阵（清晰关键）
+    if(p.kind === 'text'){
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+
+      // 主点
+      ctx.fillStyle = 'rgba(255,242,205,0.95)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+      ctx.fill();
+
+      // 极淡外晕（不糊字）
+      ctx.fillStyle = 'rgba(255,215,140,0.10)';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r*2.8, 0, Math.PI*2);
+      ctx.fill();
+
+      ctx.restore();
+      return;
+    }
+
+    const s = proj(p.x, p.y);
+
+    if(p.kind === 'glow'){
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const a = 0.07 * alpha;
+      ctx.fillStyle = hsl(p.c, a);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, p.r, 0, Math.PI*2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    if(p.age > p.trailDelay && p.trail){
+      const a0 = (p.kind==='tail' || p.kind==='fill' ? 0.18 : 0.10) * alpha;
+      ctx.strokeStyle = hsl(p.c, a0);
+      ctx.lineWidth = (p.kind==='tail' || p.kind==='fill') ? 2.0 : 1.6;
+      ctx.beginPath();
+      for(let i=0;i<p.trail.length;i++){
+        const tpt = p.trail[i];
+        const sp = proj(tpt.x, tpt.y);
+        if(i===0) ctx.moveTo(sp.x, sp.y);
+        else ctx.lineTo(sp.x, sp.y);
+      }
+      ctx.stroke();
+    }
+
+    const coreR = p.r * 1.18;
+    ctx.fillStyle = hsl(p.c, 0.74*alpha);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, coreR, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.fillStyle = hsl(p.c, 0.09*alpha);
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, coreR*4.0, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  // ---------- input ----------
+  let firing = false;
+  let pointer = {x: innerWidth*0.5, y: innerHeight*0.55};
+  let draggingLauncher = false;
+
+  function setPointerFromTouch(t){
+    pointer.x = t.clientX;
+    pointer.y = t.clientY;
+  }
+
+  function boomAt(sx, sy){
+    if(isFrozen()) return;
+    const p = safeExplosionPointFromScreen(sx, sy);
+    launchTo(p);
+  }
+
+  function launcherScreenPos(){
+    return { x: innerWidth * user.launcherX, y: horizon() + 18 };
+  }
+  function hitLauncher(x,y){
+    const p = launcherScreenPos();
+    const dx = x - p.x, dy = y - p.y;
+    return (dx*dx + dy*dy) < (34*34);
+  }
+
+  // ✅ 去掉双指捏合/旋转对参数的控制（不可人为调控）
+  canvas.addEventListener('touchstart', (e)=>{
+    e.preventDefault();
+    const t = e.changedTouches[0];
+    if(!t) return;
+
+    if(e.touches.length !== 1){ firing=false; draggingLauncher=false; return; }
+
+    if(hitLauncher(t.clientX, t.clientY)){
+      draggingLauncher = true;
+      firing = false;
+    }else{
+      draggingLauncher = false;
+      firing = !isFrozen();
+      setPointerFromTouch(t);
+      boomAt(pointer.x, pointer.y);
+    }
+  }, {passive:false});
+
+  canvas.addEventListener('touchmove', (e)=>{
+    e.preventDefault();
+    if(e.touches.length !== 1) return;
+
+    const t = e.touches[0];
+    if(draggingLauncher){
+      user.launcherX = clamp(t.clientX / innerWidth, 0.06, 0.94);
+      return;
+    }
+    setPointerFromTouch(t);
+  }, {passive:false});
+
+  canvas.addEventListener('touchend', (e)=>{
+    e.preventDefault();
+    if(e.touches.length === 0){
+      firing = false;
+      draggingLauncher = false;
+    }
+  }, {passive:false});
+
+  canvas.addEventListener('touchcancel', (e)=>{
+    e.preventDefault();
+    firing = false;
+    draggingLauncher = false;
+  }, {passive:false});
+
+  canvas.addEventListener('pointerdown', (e)=>{
+    if(e.pointerType === 'touch') return;
+    if(hitLauncher(e.clientX, e.clientY)){
+      draggingLauncher = true;
+      firing = false;
+    }else{
+      draggingLauncher = false;
+      firing = !isFrozen();
+      pointer.x = e.clientX; pointer.y = e.clientY;
+      boomAt(pointer.x, pointer.y);
+    }
+  }, {passive:true});
+
+  canvas.addEventListener('pointermove', (e)=>{
+    if(e.pointerType === 'touch') return;
+    if(draggingLauncher){
+      user.launcherX = clamp(e.clientX / innerWidth, 0.06, 0.94);
+      return;
+    }
+    pointer.x = e.clientX; pointer.y = e.clientY;
+  }, {passive:true});
+
+  canvas.addEventListener('pointerup', ()=>{ firing=false; draggingLauncher=false; }, {passive:true});
+  canvas.addEventListener('pointercancel', ()=>{ firing=false; draggingLauncher=false; }, {passive:true});
+
+  // ---------- loop ----------
+  let last = performance.now();
+  let autoTimer = 0;
+  let holdTimer = 0;
+
+  function drawLauncher(){
+    const p = launcherScreenPos();
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+
+    ctx.globalAlpha = 0.70;
+    ctx.fillStyle = 'rgba(10,16,34,0.55)';
+    roundRectPath(ctx, p.x-46, p.y-18, 92, 36, 12);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.85;
+    ctx.strokeStyle = 'rgba(180,210,255,0.20)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    ctx.globalAlpha = 0.85;
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 14, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.globalAlpha = 0.55;
+    ctx.fillStyle = 'rgba(247,209,107,0.25)';
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 8, 0, Math.PI*2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  function tick(now){
+    const dt = Math.min(0.033, (now-last)/1000);
+    last = now;
+
+    // 背景持续绘制，避免黑屏
+    const fade = (easter.phase === 'egg') ? 0.18 : 0.22;
+    drawBackground(fade);
+    drawLauncher();
+
+    // ✅ 彩蛋触发：只在跨阈值上升沿触发一次 + 冷却 + 迟滞
+    const canArmAgain =
+      (particleCount < EGG_THRESHOLD * EGG_HYST) &&
+      (easter.phase === 'off') &&
+      (now - easter.lastEnd > EGG_COOLDOWN);
+
+    if(canArmAgain) easter.locked = false;
+
+    const crossedUp = (particleCount >= EGG_THRESHOLD);
+    if(crossedUp && !easter.locked && easter.phase === 'off'){
+      easter.locked = true;
+      triggerEaster(now);
+    }
+
+    // 彩蛋阶段生命周期
+    if(easter.phase === 'egg' && now > easter.until){
+      stopEaster(now);
+    }else if(easter.phase === 'finale' && now > easter.until){
+      endFinale(now);
+    }
+
+    // 自动/连发（彩蛋与收尾期间冻结）
+    if(!isFrozen()){
+      if(auto && !firing && !draggingLauncher){
+        autoTimer += dt;
+        if(autoTimer > cfg.autoEvery){
+          autoTimer = 0;
+          launchTo(randomSafePoint());
+        }
+      }
+
+      if(firing){
+        holdTimer += dt;
+        const every = densityKey==='high' ? 0.20 : densityKey==='mid' ? 0.25 : 0.32;
+        if(holdTimer > every){
+          holdTimer = 0;
+          boomAt(pointer.x + rand(-16,16), pointer.y + rand(-16,16));
+        }
+      } else holdTimer = 0;
+    } else {
+      autoTimer = 0;
+      holdTimer = 0;
+      firing = false;
+      rockets.length = 0;
+    }
+
+    // rockets
+    for(let i=rockets.length-1;i>=0;i--){
+      const r = rockets[i];
+      r.t += dt;
+      const u = clamp(r.t / r.dur, 0, 1);
+      const e = 1 - Math.pow(1-u, 2.2);
+
+      const arc = Math.sin(u*Math.PI) * (innerWidth*0.03);
+      r.x = r.sx + (r.tx - r.sx) * e + arc*0.12;
+      r.y = r.sy + (r.ty - r.sy) * e - Math.sin(u*Math.PI)*40;
+
+      r.trail.pop();
+      r.trail.unshift({x:r.x, y:r.y});
+
+      const sp = proj(r.x, r.y);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(255,210,120,.35)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for(let k=0;k<Math.min(7, r.trail.length);k++){
+        const tpt = r.trail[k];
+        const pp = proj(tpt.x, tpt.y);
+        if(k===0) ctx.moveTo(pp.x, pp.y);
+        else ctx.lineTo(pp.x, pp.y);
+      }
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255,230,160,.70)';
+      ctx.beginPath(); ctx.arc(sp.x, sp.y, 2.2, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+
+      if(u >= 1){
+        explode(r.tx, r.ty, r.color, r.type);
+        rockets.splice(i,1);
+      }
+    }
+
+    // particles
+    let write = 0;
+    for(let i=0;i<particles.length;i++){
+      const p = particles[i];
+
+      p.age += dt;
+      p.life -= dt;
+
+      // text 粒子在彩蛋阶段不衰减（life=999），只在 stopEaster 时被转换
+      if(p.kind !== 'text' && p.life <= 0){ particleCount--; continue; }
+
+      // 文字阶段：不更新运动（保持清晰）
+      if(p.kind === 'text'){
+        drawParticle(p, 1);
+        particles[write++] = p;
+        continue;
+      }
+
+      p.vx *= p.drag;
+      p.vy *= p.drag;
+      p.vy += p.g * dt;
+      p.x  += p.vx * dt;
+      p.y  += p.vy * dt;
+
+      p.x = clamp(p.x, -innerWidth*0.15, innerWidth*1.15);
+      p.y = clamp(p.y, -80, innerHeight + 220);
+
+      if(p.trail){
+        p.trail.pop();
+        p.trail.unshift({x:p.x, y:p.y});
+      }
+
+      let alphaBase;
+      if(p.kind === 'glow') alphaBase = clamp(p.life / 0.40, 0, 1);
+      else if(p.kind === 'burst') alphaBase = clamp(p.life / 0.55, 0, 1);
+      else alphaBase = clamp(p.life / 2.1, 0, 1);
+
+      const tw = (p.tw ? (0.82 + 0.18*Math.sin((p.microSeed + now*0.011))) : 1);
+      const alpha = alphaBase * tw;
+
+      drawParticle(p, alpha);
+      particles[write++] = p;
+    }
+    particles.length = write;
+
+    statusEl.textContent =
+      `火箭 ${rockets.length}/${cfg.maxRockets} · 粒子 ${particleCount}/${cfg.maxParticles} · 发射架 ${(user.launcherX*100).toFixed(0)}%` +
+      (easter.phase === 'egg' ? " · 彩蛋：文字" : "") +
+      (easter.phase === 'finale' ? " · 彩蛋：收尾" : "") +
+      (isFrozen() ? " · 烟花暂停" : "");
+
+    requestAnimationFrame(tick);
+  }
+
+  // ---------- start ----------
+  resize();
+  setDensity('mid');
+  syncUI();
+  popToast("导演模式已就位 🎛️");
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
+按照方案A改动
+给我最终版本
